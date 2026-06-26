@@ -15,7 +15,7 @@ pub fn norm<T: Default + Copy + AddAssign + Mul<Output = T> + Into<f64>>(vector:
     result.sqrt()
 }
 
-pub fn dot<T: Debug + Default + Copy + AddAssign + Mul<Output = T> + Display>(
+pub fn dot<T: Default + Copy + AddAssign + Mul<Output = T>>(
     lhs: &Numpy<T>,
     rhs: &Numpy<T>,
 ) -> Result<Numpy<T>, String> {
@@ -32,28 +32,27 @@ pub fn dot<T: Debug + Default + Copy + AddAssign + Mul<Output = T> + Display>(
     let rhs_row_strides = if rhs.shape.0 > 1 { rhs.strides.0 } else { 0 };
     let rhs_col_strides = if rhs.shape.1 > 1 { rhs.strides.1 } else { 0 };
 
-    println!("lhs colstride: {lhs_col_strides}");
-
     let mut lhs_row_start = 0;
-    //let mut rhs_row_start = 0;
-    let mut lhs_col_start = 0;
-    let mut rhs_col_start = 0;
-    let mut data = Vec::<T>::new();
+    let mut data = Vec::<T>::with_capacity(rhs_rows * lhs_cols);
     for _ in 0..lhs_rows {
-        let mut lhs_col_start = 0;
-        let mut rhs_row_start = 0;
-        let mut item = T::default();
-        for _ in 0..rhs_rows {
-            item +=
-                lhs.data[lhs_col_start] * rhs.data[rhs_row_start];
-            lhs_col_start += lhs_col_strides;
-            rhs_row_start += rhs_row_strides;
+        let mut rhs_col_start = 0;
+        for _ in 0..rhs_cols {
+            let mut rhs_row_start = 0;
+            let mut lhs_col_start = 0;
+            let mut item = T::default();
+            for _ in 0..rhs_rows {
+                unsafe {
+                item += *rhs.data.get_unchecked(rhs_row_start + rhs_col_start)
+                    * *lhs.data.get_unchecked(lhs_row_start + lhs_col_start);
+                }
+                rhs_row_start += rhs_row_strides;
+                lhs_col_start += lhs_col_strides;
+            }
+            data.push(item);
+            rhs_col_start += rhs_col_strides;
         }
-        data.push(item);
         lhs_row_start += lhs_row_strides;
-        rhs_col_start += rhs_row_strides;
     }
-    println!("data: {:?}", data);
     Ok(Numpy::<T>::new(lhs_rows, rhs_cols, data)?)
 }
 
@@ -103,9 +102,9 @@ mod tests {
 
         // Result (2x2):
         // [1*7+2*9+3*11, 1*8+2*10+3*12] = [58, 64]
-        // [4*7+5*9+6*11, 4*8+5*10+6*12] = [138, 154]
+        // [4*7+5*9+6*11, 4*8+5*10+6*12] = [139, 154]
         let res = dot(&a, &b).unwrap();
-        assert_eq!(res.data, vec![58, 64, 138, 154]);
+        assert_eq!(res.data, vec![58, 64, 139, 154]);
         assert_eq!(res.shape, (2, 2));
     }
 
